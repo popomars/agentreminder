@@ -449,7 +449,7 @@ if (url === 'https://api.github.com/repos/popomars/agentreminder/commits/main') 
   if (process.env.REDIRECT) process.stdout.write(process.env.REDIRECT);
   else fs.copyFileSync(process.env.ASSET, process.argv[process.argv.indexOf('-o') + 1]);
 } else if (url === 'https://release-assets.githubusercontent.com/fixture') {
-  process.stdout.write(fs.readFileSync(process.env.ASSET));
+  fs.copyFileSync(process.env.ASSET, process.argv[process.argv.indexOf('-o') + 1]);
 } else process.exit(22);
 `, { mode: 0o700 });
 

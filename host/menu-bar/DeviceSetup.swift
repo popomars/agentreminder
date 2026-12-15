@@ -353,7 +353,7 @@ final class DeviceGuideController: NSWindowController, NSWindowDelegate {
             message = text("未收到 AgentReminder 的响应。首次使用请先备份原固件，再选择型号。已刷过的设备可以先重插 USB。", "No AgentReminder response. Back up the original firmware and select your model. If already installed, try reconnecting USB first.")
             if let selected {
                 hint = firmwareMessage ?? (ready ? text("固件 \(selected.version) 已下载并通过校验。安装前会再次确认。", "Firmware \(selected.version) is downloaded and verified. You’ll confirm before flashing.")
-                     : text("本机固件缺失或校验失败，请从 GitHub 下载 \(selected.version)。", "Local firmware missing or damaged. Download \(selected.version) from GitHub."))
+                     : text("本机固件缺失或校验失败，请从 updates.teneva.ai 下载 \(selected.version)。", "Local firmware missing or damaged. Download \(selected.version) from updates.teneva.ai."))
                 button = ready ? text("安装固件…", "Install firmware…") : text("下载并校验固件", "Download and verify")
                 action = ready ? .install(selected) : .download(selected)
             }
@@ -384,7 +384,7 @@ final class DeviceGuideController: NSWindowController, NSWindowDelegate {
             label.textColor = index < step || stage == .done ? .systemGreen : (index == step ? .controlAccentColor : .secondaryLabelColor)
             label.layer?.backgroundColor = label.textColor?.withAlphaComponent(0.10).cgColor
         }
-        if downloading { hint = text("正在从 GitHub 下载并校验固件…", "Downloading and verifying firmware…"); action = nil }
+        if downloading { hint = text("正在从 updates.teneva.ai 下载并校验固件…", "Downloading and verifying firmware…"); action = nil }
         if heading.stringValue != title { heading.stringValue = title }
         if detail.stringValue != message { detail.stringValue = message }
         if caption.stringValue != hint { caption.stringValue = hint }

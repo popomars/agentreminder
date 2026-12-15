@@ -1,6 +1,6 @@
 # Current Sprint
 
-- Install app updates directly from the menu bar using the GitHub revision shown by the update check.
+- Install signed SmartReminder updates from the menu bar.
 
 - Distinguish Codex CLI hooks from desktop approval mirroring in the menu.
   Detect native CLI installs and remember custom Codex and Claude settings directories.
@@ -805,3 +805,10 @@ from the publishing commit. Upload the exact returned file as described
 in the [handoff](smartreminder-migration.md). The previous version's real
 CDN assets passed anonymous download and digest checks. The new package
 still requires verification against its published Release after approval.
+
+## 2026-12-15 — AgentReminder 0.5.46
+
+Prepared a local bridge release using updates.teneva.ai. The live 0.6.1
+manifest is archive-only. A signed, chunk-capable SmartReminder release
+is required for a live handoff. Publication and physical-device checks
+remain pending.

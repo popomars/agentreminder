@@ -599,3 +599,12 @@ remote headless installs. Local checkout installs remain offline.
 Preserve protocol 1 and both legacy argument sets. A missing or invalid
 package stops before extraction or activation. Never fall back to a
 per-file download or prompt for GitHub login. See the [release steps](smartreminder-migration.md).
+
+## 2026-12-15 — Signed SmartReminder updates in 0.5.46
+
+Use the SmartReminder Ed25519 key and fixed HTTPS origin for menu updates.
+Ignore archive-only releases to avoid returning to GitHub after migration.
+Keep the old GitHub bootstrap for installed menus. Preserve automatic check
+preferences but invalidate old results when changing sources. Use the
+matching 0.6.1 archive for firmware repair because the service does not
+host AgentReminder commits. See the [migration contract](smartreminder-migration.md).

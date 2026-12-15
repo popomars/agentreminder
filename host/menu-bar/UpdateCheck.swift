@@ -1,58 +1,15 @@
 import Foundation
 import CryptoKit
 
-// Only reviewed repositories can supply executable content. The signed
-// resource sets priority and branches, never an arbitrary host or URL.
 enum UpdateRepository: String, Decodable {
     case smart = "Teneva-ai/smartreminder"
-    case legacy = "popomars/agentreminder"
 
     func url(_ path: String) -> URL {
-        if path.hasPrefix("raw/") {
-            return URL(string: "https://raw.githubusercontent.com/\(rawValue)/\(path.dropFirst(4))")!
-        }
-        return URL(string: "https://api.github.com/repos/\(rawValue)/\(path)")!
+        URL(string: "https://updates.teneva.ai/v1/")!.appendingPathComponent(path)
     }
 }
 
-struct UpdateSource: Decodable {
-    let provider: String
-    let repository: UpdateRepository
-    let branch: String
-
-    // GitHub's commits endpoint also accepts tags, PR refs and raw object IDs.
-    // Resolve only a branch in this repository's heads namespace.
-    private struct Reference: Decodable {
-        struct Object: Decodable { let type, sha: String }
-        let ref: String
-        let object: Object
-    }
-
-    func commit(_ data: Data) throws -> String {
-        let reference = try JSONDecoder().decode(Reference.self, from: data)
-        guard reference.ref == "refs/heads/\(branch)", reference.object.type == "commit",
-              reference.object.sha.range(of: #"^[0-9a-f]{40}\z"#, options: .regularExpression) != nil else {
-            throw URLError(.cannotDecodeContentData)
-        }
-        return reference.object.sha
-    }
-
-    static func sources(_ data: Data?) -> [UpdateSource] {
-        guard let data, let sources = try? JSONDecoder().decode([UpdateSource].self, from: data),
-              sources.count == 2, sources[0].repository != sources[1].repository,
-              sources.allSatisfy({ $0.provider == "github" &&
-                  $0.branch.range(of: #"^[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*\z"#,
-                                  options: .regularExpression) != nil }) else {
-            return [UpdateRepository.smart, .legacy].map { UpdateSource(provider: "github", repository: $0, branch: "main") }
-        }
-        return sources
-    }
-
-    static let configured = sources(Bundle.main.url(forResource: "UpdateSources", withExtension: "json")
-        .flatMap { try? Data(contentsOf: $0) })
-}
-
-// GitHub redirects after a transfer. A redirect must never silently expand trust.
+// Never follow redirects, even for a signed release.
 final class UpdateTransport: NSObject, URLSessionTaskDelegate {
     static let session = URLSession(configuration: .ephemeral, delegate: UpdateTransport(), delegateQueue: nil)
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -72,9 +29,13 @@ struct UpdateCheck {
         let metadataHash: String
         let installer: Data?
 
+        var digest = ""
+        var chunks: [String] = []
+
         var arguments: [String] {
             ["--ref", revision, "--repository", repository.rawValue, "--expected-version", version,
-             "--plist-sha256", metadataHash]
+             "--plist-sha256", metadataHash, "--update-digest", digest,
+             "--update-chunks", chunks.joined(separator: ",")]
         }
     }
 
@@ -94,6 +55,11 @@ struct UpdateCheck {
         key = "AgentReminder.updates." + statePath
         let cache = defaults.dictionary(forKey: key)
         enabled = cache?["enabled"] as? Bool ?? true
+        // Keep the opt-out but discard stale GitHub hints and cooldowns.
+        guard cache?["service"] as? String == "updates.teneva.ai" else {
+            firmware = [:]
+            return
+        }
         lastSuccess = cache?["lastSuccess"] as? Date
         failedAt = cache?["failedAt"] as? Date
         latest = cache?["latest"] as? String
@@ -101,7 +67,7 @@ struct UpdateCheck {
     }
 
     private func save() {
-        var record: [String: Any] = ["enabled": enabled]
+        var record: [String: Any] = ["enabled": enabled, "service": "updates.teneva.ai"]
         record["lastSuccess"] = lastSuccess
         record["failedAt"] = failedAt
         record["latest"] = latest
@@ -177,66 +143,67 @@ struct UpdateCheck {
         return Self.newer(candidate, than: current) ? candidate : nil
     }
 
-    // A merge may be visible before the matching asset has been published.
-    // Ignore asset URLs. The commit owns the digest and the installer derives
-    // the only allowed download path from it.
-    private struct PublishedRelease: Decodable {
-        struct Asset: Decodable {
-            let name, state: String
-            let digest: String?
-        }
-        let tag_name: String
-        let draft, prerelease: Bool
-        let assets: [Asset]
-
-        func ready(version: String, checksum: Data) -> Bool {
-            let fields = String(decoding: checksum, as: UTF8.self).split(separator: " ")
-            guard fields.count == 2, fields[0].range(of: #"^[a-f0-9]{64}\z"#, options: .regularExpression) != nil,
-                  !draft, !prerelease, tag_name == "v" + version else { return false }
-            let name = "AgentReminder-\(version)-\(fields[0].prefix(12)).tar"
-            guard checksum == Data("\(fields[0])  \(name)\n".utf8) else { return false }
-            return assets.contains { $0.name == name && $0.state == "uploaded" && $0.digest == "sha256:" + fields[0] }
-        }
+    // Both 0.5.46 firmware bundles match the archived SmartReminder 0.6.1 images.
+    // FirmwarePackage also validates each file against the signed app's hashes.
+    static let firmwareRevision = "1c9e3037aa976c64ae7c19b8a8ca27e327fed0c1"
+    private struct Envelope: Decodable {
+        let payload, signature: Data
     }
 
-    @MainActor static func query(installed: String, sources: [UpdateSource] = UpdateSource.configured,
-                                 fetch: (UpdateRepository, String, String) async throws -> Data) async throws -> Release {
-        for source in sources {
-            do {
-                let repository = source.repository
-                let data = try await fetch(repository, "git/ref/heads/\(source.branch)", "application/vnd.github+json")
-                let sha = try source.commit(data)
-                let raw = "*/*"
-                let plist = try await fetch(repository, "raw/\(sha)/host/menu-bar/Info.plist", raw)
-                guard let values = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any],
-                      values["CFBundleIdentifier"] as? String == "io.github.popomars.agentreminder.menu",
-                      values["AgentReminderUpdateProtocol"] as? String == "1",
-                      let version = values["CFBundleShortVersionString"] as? String, valid(version),
-                      let firmware = values["AgentReminderFirmwareVersions"] as? [String: String],
-                      FirmwareBoard.allCases.allSatisfy({ valid(firmware[$0.rawValue] ?? "") }) else { continue }
-                let changes = FirmwareBoard.allCases.compactMap { board in
-                    firmware[board.rawValue].map { (local: board.version, remote: $0) }
-                }
-                let upgrade = newer(version, than: installed) ||
-                    (version == installed && changes.contains { newer($0.remote, than: $0.local) })
-                var script: Data?
-                if upgrade {
-                    guard !changes.contains(where: { newer($0.local, than: $0.remote) }) else { continue }
-                    let checksum = try await fetch(repository, "raw/\(sha)/release-package.sha256", raw)
-                    let published = try await fetch(repository, "releases/tags/v\(version)", "application/vnd.github+json")
-                    let release = try JSONDecoder().decode(PublishedRelease.self, from: published)
-                    guard release.ready(version: version, checksum: checksum) else { continue }
-                    let bytes = try await fetch(repository, "raw/\(sha)/install.sh", raw)
-                    guard bytes.starts(with: Data("#!/usr/bin/env bash\n# AgentReminder-Update: 1\n".utf8)) else { continue }
-                    script = bytes
-                }
-                return Release(revision: sha, version: version, firmware: firmware, repository: repository,
-                               metadataHash: SHA256.hash(data: plist).map { String(format: "%02x", $0) }.joined(),
-                               installer: script)
-            } catch is CancellationError { throw CancellationError() }
-            catch { continue }
+    private struct Manifest: Decodable {
+        let revision, digest, installer: String
+        let chunks: [String]
+        let plist: Data
+        let supportsChunks: Bool
+    }
+
+    static let signingKey = Data(base64Encoded: "wZgFtcO8HYhdWKbvLR835ISGxnufErnm2eZXpkFx8A0=")!
+
+    @MainActor static func query(installed: String, key: Data = signingKey,
+                                fetch: (UpdateRepository, String, String) async throws -> Data) async throws -> Release {
+        let invalid = URLError(.cannotDecodeContentData)
+        let data = try await fetch(.smart, "latest.json", "application/json")
+        guard data.count <= 65536 else { throw invalid }
+        let envelope = try JSONDecoder().decode(Envelope.self, from: data)
+        let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: key)
+        guard publicKey.isValidSignature(envelope.signature, for: envelope.payload) else { throw invalid }
+        let manifest = try JSONDecoder().decode(Manifest.self, from: envelope.payload)
+        func hashValid(_ value: String) -> Bool {
+            value.range(of: #"^[0-9a-f]{64}\z"#, options: .regularExpression) != nil
         }
-        throw URLError(.cannotLoadFromNetwork)
+        func hash(_ bytes: Data) -> String {
+            SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        }
+        guard manifest.revision.range(of: #"^[0-9a-f]{40}\z"#, options: .regularExpression) != nil,
+              hashValid(manifest.digest), hashValid(manifest.installer),
+              (1...8).contains(manifest.chunks.count), manifest.chunks.allSatisfy(hashValid),
+              let values = try PropertyListSerialization.propertyList(from: manifest.plist, format: nil) as? [String: Any],
+              values["CFBundleIdentifier"] as? String == "io.github.popomars.agentreminder.menu",
+              values["AgentReminderUpdateProtocol"] as? String == "1",
+              let version = values["CFBundleShortVersionString"] as? String, valid(version),
+              let firmware = values["AgentReminderFirmwareVersions"] as? [String: String],
+              FirmwareBoard.allCases.allSatisfy({ valid(firmware[$0.rawValue] ?? "") }) else { throw invalid }
+        // Archive-only builds would switch clients back to GitHub.
+        guard manifest.supportsChunks else {
+            return Release(revision: manifest.revision, version: installed, firmware: [:],
+                           repository: .smart, metadataHash: hash(manifest.plist), installer: nil)
+        }
+        let changes = FirmwareBoard.allCases.compactMap { board in
+            firmware[board.rawValue].map { (local: board.version, remote: $0) }
+        }
+        var script: Data?
+        if newer(version, than: installed) ||
+            (version == installed && changes.contains { newer($0.remote, than: $0.local) }) {
+            guard !changes.contains(where: { newer($0.local, than: $0.remote) }) else {
+                throw invalid
+            }
+            let bytes = try await fetch(.smart, "releases/\(manifest.revision)/install.sh", "*/*")
+            guard hash(bytes) == manifest.installer,
+                  bytes.starts(with: Data("#!/usr/bin/env bash\n# AgentReminder-Update: 1\n".utf8)) else { throw invalid }
+            script = bytes
+        }
+        return Release(revision: manifest.revision, version: version, firmware: firmware, repository: .smart,
+                       metadataHash: hash(manifest.plist), installer: script, digest: manifest.digest, chunks: manifest.chunks)
     }
 }
 

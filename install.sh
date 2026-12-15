@@ -6,7 +6,6 @@ umask 077
 # Release policy. Keep this self-contained for older menus that download
 # only install.sh and pass --ref SHA without a repository.
 primary_repo=Teneva-ai/smartreminder
-primary_branch=main
 fallback_repo=popomars/agentreminder
 fallback_branch=main
 # This copy ships in the fallback repository. Its --ref-only entry point
@@ -16,6 +15,8 @@ repo=
 ref=$fallback_branch
 expected_version=
 plist_hash=
+update_digest=
+update_chunks=
 pinned=false
 use_checkout=true
 platform=$(uname -s)
@@ -48,6 +49,8 @@ while (( $# )); do
       pinned=true; shift 2;;
     --expected-version) expected_version=${2:-}; pinned=true; shift 2;;
     --plist-sha256) plist_hash=${2:-}; pinned=true; shift 2;;
+    --update-digest) update_digest=${2:-}; pinned=true; shift 2;;
+    --update-chunks) update_chunks=${2:-}; pinned=true; shift 2;;
     --ref)
       if [[ ! ${2:-} =~ ^[A-Za-z0-9._/-]+$ || $2 == *..* || $2 == /* ]]; then usage >&2; exit 2; fi
       ref=$2; use_checkout=false
@@ -183,37 +186,63 @@ if ! "$use_checkout" || [[ ! -f "$source_dir/host/agentreminder.js" || "$source_
       "https://api.github.com/repos/$repo/commits/$ref")
     [[ $sha =~ ^[a-f0-9]{40}$ ]] || exit 1
   fi
-  # Authenticate the package against the selected commit, independently
-  # of the mutable Release assets. Never take a download URL from metadata.
-  curl "${options[@]}" --max-redirs 0 --max-filesize 512 \
-    "https://raw.githubusercontent.com/$repo/$sha/release-package.sha256" > "$stage/checksum"
-  record=$(cat "$stage/checksum")
-  pattern='^([0-9a-f]{64})  (AgentReminder-([0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})-([0-9a-f]{12})\.tar)$'
-  if [[ ! $record =~ $pattern ]]; then echo 'Invalid release-package.sha256' >&2; exit 1; fi
-  digest=${BASH_REMATCH[1]}
-  asset=${BASH_REMATCH[2]}
-  version=${BASH_REMATCH[3]}
-  prefix=${BASH_REMATCH[4]}
-  if [[ ${digest:0:12} != "$prefix" || ( -n "$expected_version" && $version != "$expected_version" ) ]]; then
-    echo 'Inconsistent package version or digest.' >&2; exit 1
-  fi
-  expected_version=$version
-  download_package() {
-    local url=$1 output=$2 redirect
-    # Release assets normally redirect to a signed GitHub CDN URL. Do not
-    # follow arbitrary redirects or send any GitHub credentials.
-    redirect=$(curl -q -fsS --proto '=https' --connect-timeout 12 --max-time 120 --retry 2 \
-      --max-filesize 67108864 -o "$output" -w '%{redirect_url}' "$url") || return 1
-    case "$redirect" in
-      '') return 0;;
-      https://release-assets.githubusercontent.com/*|https://objects.githubusercontent.com/*)
-        curl "${options[@]}" --max-redirs 0 --max-filesize 67108864 "$redirect" > "$output";;
-      *) return 1;;
-    esac
-  }
-  if ! download_package "https://github.com/$repo/releases/download/v$version/$asset" "$stage/package.tar"; then
-    say '完整安装包暂不可用，请稍后重试。' 'Release package unavailable. Please try again later.' >&2
-    exit 1
+  if [[ -n $update_digest || -n $update_chunks ]]; then
+    # The menu verifies the signed manifest before invoking this script.
+    [[ $update_digest =~ ^[a-f0-9]{64}$ && $update_chunks =~ ^[a-f0-9]{64}(,[a-f0-9]{64}){0,7}$ ]] || exit 2
+    version=$expected_version
+    digest=$update_digest
+    IFS=, read -ra parts <<< "$update_chunks"
+    : > "$stage/package.tar"
+    for part in "${parts[@]}"; do
+      verified=false
+      for attempt in 1 2 3; do
+        : > "$stage/part"
+        if curl -q -fsSL --proto '=https' --max-redirs 0 --connect-timeout 15 --max-time 900 \
+             --max-filesize 8388608 -o "$stage/part" "https://updates.teneva.ai/v1/objects/$part.bin" &&
+           node -e 'const b=require("node:fs").readFileSync(process.argv[1]);
+             process.exit(b.length > 0 && b.length <= 8388608 &&
+               require("node:crypto").createHash("sha256").update(b).digest("hex") === process.argv[2] ? 0 : 1)' "$stage/part" "$part"; then
+          verified=true
+          break
+        fi
+        if (( attempt < 3 )); then sleep "$attempt"; fi
+      done
+      "$verified" || { echo 'Update chunk unavailable or corrupt.' >&2; exit 1; }
+      cat "$stage/part" >> "$stage/package.tar"
+    done
+  else
+    # Authenticate the package against the selected commit, independently
+    # of the mutable Release assets. Never take a download URL from metadata.
+    curl "${options[@]}" --max-redirs 0 --max-filesize 512 \
+      "https://raw.githubusercontent.com/$repo/$sha/release-package.sha256" > "$stage/checksum"
+    record=$(cat "$stage/checksum")
+    pattern='^([0-9a-f]{64})  (AgentReminder-([0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})-([0-9a-f]{12})\.tar)$'
+    if [[ ! $record =~ $pattern ]]; then echo 'Invalid release-package.sha256' >&2; exit 1; fi
+    digest=${BASH_REMATCH[1]}
+    asset=${BASH_REMATCH[2]}
+    version=${BASH_REMATCH[3]}
+    prefix=${BASH_REMATCH[4]}
+    if [[ ${digest:0:12} != "$prefix" || ( -n "$expected_version" && $version != "$expected_version" ) ]]; then
+      echo 'Inconsistent package version or digest.' >&2; exit 1
+    fi
+    expected_version=$version
+    download_package() {
+      local url=$1 output=$2 redirect
+      # Release assets normally redirect to a signed GitHub CDN URL. Do not
+      # follow arbitrary redirects or send any GitHub credentials.
+      redirect=$(curl -q -fsS --proto '=https' --connect-timeout 12 --max-time 900 --retry 2 \
+        --max-filesize 67108864 -o "$output" -w '%{redirect_url}' "$url") || return 1
+      case "$redirect" in
+        '') return 0;;
+        https://release-assets.githubusercontent.com/*|https://objects.githubusercontent.com/*)
+          curl "${options[@]}" --max-redirs 0 --max-filesize 67108864 --max-time 900 -o "$output" "$redirect";;
+        *) return 1;;
+      esac
+    }
+    if ! download_package "https://github.com/$repo/releases/download/v$version/$asset" "$stage/package.tar"; then
+      say '完整安装包暂不可用，请稍后重试。' 'Release package unavailable. Please try again later.' >&2
+      exit 1
+    fi
   fi
   actual=$(node -e 'process.stdout.write(require("node:crypto").createHash("sha256")
     .update(require("node:fs").readFileSync(process.argv[1])).digest("hex"))' "$stage/package.tar")
@@ -344,13 +373,6 @@ JS
   menu_contents="$stage/$menu_app/Contents"
   mkdir -p "$menu_contents/MacOS" "$menu_contents/Resources"
   cp "$stage/menu-bar/Info.plist" "$menu_contents/Info.plist"
-  node - "$primary_repo" "$primary_branch" "$fallback_repo" "$fallback_branch" > "$menu_contents/Resources/UpdateSources.json" <<'JS'
-const [primary, branch, fallback, fallbackBranch] = process.argv.slice(2);
-console.log(JSON.stringify([
-  { provider: 'github', repository: primary, branch },
-  { provider: 'github', repository: fallback, branch: fallbackBranch },
-]));
-JS
   if grep -Fq 'AgentReminderLocalizedPrivacy' "$stage/menu-bar/Info.plist"; then
     for privacy_language in en zh-Hans; do
       privacy_file="host/menu-bar/$privacy_language.lproj/InfoPlist.strings"
