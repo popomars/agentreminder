@@ -29,7 +29,7 @@ const workbuddy = require('./workbuddy');
 const codexHooks = require('./codex-hooks');
 const { isDeepStrictEqual } = require('node:util');
 
-const VERSION = '0.5.45';
+const VERSION = '0.5.46';
 const WAVE_BOARD = 'waveshare-amoled-2.16';
 const UNKNOWN_CONVERSATION = '未命名对话';
 const HOME_DIR = process.env.AGENTREMINDER_HOME || path.join(os.homedir(), '.agentreminder');

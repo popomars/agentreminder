@@ -1074,10 +1074,10 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let install = appUpdate || !packages.isEmpty
         let mac = label("Mac 服务", "Mac service") + "  " + updates.installed
         if let result {
-            lines.append(appUpdate ? mac + " → " + result.version : mac + "  ·  " +
-                (result.version == updates.installed ? label("已是最新", "Up to date") : "GitHub " + result.version))
+            lines.append(appUpdate ? mac + " → SmartReminder " + result.version : mac + "  ·  " +
+                (result.version == updates.installed ? label("已是最新", "Up to date") : "SmartReminder " + result.version))
         } else {
-            lines.append(label("无法读取 GitHub 版本，以下仅核对本机已有的固件。", "GitHub is unavailable. Only firmware already on this Mac was checked."))
+            lines.append(label("无法读取在线版本，以下仅核对本机已有的固件。", "Update service unavailable. Only firmware already on this Mac was checked."))
         }
         let boards = inbox?.boards ?? []
         var hasDeviceUpdate = false
@@ -1871,13 +1871,8 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 defer { downloadingFirmware = false; redraw() }
                 do {
                     let bundle = try package(board)
-                    guard let repository = installation.repository.flatMap(UpdateRepository.init(rawValue:)),
-                          let revision = installation.revision,
-                          revision.range(of: #"^[0-9a-f]{40}\z"#, options: .regularExpression) != nil else {
-                        throw URLError(.badURL)
-                    }
                     try await bundle.restore { file in
-                        try await self.fetchUpdateMetadata(repository, "raw/\(revision)/\(file)", accept: "*/*")
+                        try await self.fetchUpdateMetadata(.smart, "releases/\(UpdateCheck.firmwareRevision)/\(file)", accept: "*/*")
                     }
                     guide.downloaded(bundle.ready)
                 } catch { guide.downloaded(false) }

@@ -1,6 +1,14 @@
 # SmartReminder 迁移对接指南
 
-适用于从 AgentReminder 0.5.44 和 0.5.45 接收更新的首个 SmartReminder 版本。示例版本 0.6.0 仅用于测试。
+## AgentReminder 0.5.46（构建号 47）
+
+旧菜单仍使用 GitHub。0.5.44 和 0.5.45 会优先检查 SmartReminder 仓库，可能跳过此过渡版。保留原仓库的正式 Release 和首次安装入口。
+
+0.5.46 菜单只读取 `https://updates.teneva.ai/v1/latest.json`，不跟随重定向。使用内置 Ed25519 公钥校验 Base64 解码后的 payload 原始字节，再验证提交、plist、固件版本及摘要。归档清单（如 0.6.1 的 `supportsChunks=false`）不提供安装。首次可用升级需发布支持分片的 SmartReminder 签名清单。
+
+用户确认安装时使用本轮已校验的 `releases/{revision}/install.sh`，在下文参数基础上增加 `--update-digest` 和 `--update-chunks`（按顺序用逗号分隔 SHA-256）。从 `objects/{sha256}.bin` 下载最多 8 个分片，每片最多 8 MiB，逐片和整包校验后执行原有安装检查。服务失败时不回退到 GitHub。固件修复使用 0.6.1 的同版归档和应用自带的校验清单，更新固件包时需同步调整 `UpdateCheck.firmwareRevision`。
+
+以下为旧菜单的过渡协议。
 
 ## 发布顺序
 
@@ -16,7 +24,7 @@
 3. 在对应仓库以同一提交创建正式 Release，标签 `vX.Y.Z`。上传 `AgentReminder-X.Y.Z-<SHA256前12位>.tar`，沿用这个兼容文件名前缀。另保留两款独立固件包及各自的校验信息。确认 GitHub 返回的 digest 与提交中完整的 64 位摘要一致。同一主机版本仅升级固件时，需向该版本 Release 增加新摘要命名的整包，保留历史附件。
 4. 不要将发布凭据写入客户端。旧菜单和新菜单均可匿名安装。GitHub 分支查询与 Release 元数据仍受共享 IP 限额约束，受限时稍后重试。
 
-## 检查接口与信任边界
+## 0.5.44 和 0.5.45 检查接口与信任边界
 
 `install.sh` 文件头定义发行策略（主、备用 owner/repo 和 branch），安装时生成应用签名资源 `Contents/Resources/UpdateSources.json`。顺序即检查优先级，分支承载稳定渠道。不要将来源放入用户偏好或远端清单。
 
@@ -68,4 +76,4 @@ bash install.sh --ref "$sha" --repository Teneva-ai/smartreminder \
 - 保留 `~/Applications/AgentReminder.app`、`Contents/MacOS/AgentReminder`、`~/.agentreminder` 或 `AGENTREMINDER_HOME` 及其 `app/host/agentreminder.js`、自定义路径和既有 CLI 子命令。保留 `Installation.json` 中的 statePath、node、python、language、signingIdentity（如有），记录实际 repository 和 revision。固件修复只从该来源取文件，核对签名包内的校验清单。无法确定提交的本地构建仅使用本地包。
 - 原样保留 config.json 的未知字段、配对 ID 和密钥、蓝牙、Wi-Fi、Tailnet 密钥和 peers、睡眠偏好、Agent 自定义目录、UserDefaults、登录项选择、服务标识、端口和硬件协议。沿用已有签名身份。不得要求重新配对或自动刷写。
 - 保留 Codex、Claude、dsh、WorkBuddy 的命令、顺序、路径和信任数据。只刷新已启用且需要变更的 Codex 定义。变更后提示用户在 Settings → Hooks 或 `/hooks` 审核，macOS 权限由用户在系统设置确认。禁止代写信任或授权。
-- 在带 `v0.5.43` 和 `v0.5.44` 标签的本仓库运行 `bash host/test/migration.sh`。测试用临时 HOME、真实编译签名和模拟 GitHub、open。上线前还需在隔离 Mac 上验证实际 GitHub 访问、Launch Services 接管、登录项、权限提示、跨主机通知、设备连接和固件修复。保留旧仓库供长期未升级用户使用。
+- 在带 `v0.5.43` 、`v0.5.44` 和 `v0.5.45` 标签的本仓库运行 `bash host/test/migration.sh`。测试用临时 HOME、真实编译签名和模拟 GitHub、签名服务和 open。上线前还需在隔离 Mac 上验证实际 GitHub 访问、Launch Services 接管、登录项、权限提示、跨主机通知、设备连接和固件修复。保留旧仓库供长期未升级用户使用。

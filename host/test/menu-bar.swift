@@ -228,7 +228,7 @@ extension MenuBar {
         wave["fw"] = "0.0.1"
         try render([wave], usb: waveUSB("0.0.1"))
         let (failed, localActions) = updateSummary(nil)
-        precondition(failed.informativeText.contains("GitHub") && !failed.informativeText.contains("0.4.0"))
+        precondition(failed.informativeText.contains(label("无法读取在线版本", "Update service unavailable")) && !failed.informativeText.contains("0.4.0"))
         guard localActions.count == 1, case .flash = localActions[0] else { fatalError("Offline install offered") }
         updates.record(same)
         wave["fw"] = FirmwareBoard.waveshare.version
