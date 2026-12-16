@@ -4,7 +4,52 @@
 
 View agent notifications and pending approvals from the Mac menu bar. Pair a Waveshare ESP32-S3-Touch-AMOLED-2.16 or FoloToy AI Passport to receive cards, respond to approvals, and answer two-option questions on the device.
 
+## Project migration: SmartReminder
+
+Active development of AgentReminder has moved to [Teneva-ai/smartreminder](https://github.com/Teneva-ai/smartreminder) under the name **SmartReminder**. Version 0.6.1 was released on December 15, 2026, followed by 0.6.2 on December 16. This repository retains the legacy source, installer entry points, and Release assets for existing users and historical versions.
+
+- **New users (including Linux / SSH):** follow the [SmartReminder English installation guide](https://github.com/Teneva-ai/smartreminder/blob/main/README.en.md) and see the [latest stable release](https://github.com/Teneva-ai/smartreminder/releases/latest). Do not use the legacy installation commands below.
+- **Existing AgentReminder users:** follow the version-specific in-place upgrade path below. Do not uninstall first, delete your state directory, pair again, or flash firmware just to migrate.
+
+### Upgrade an existing installation
+
+Finish or return pending approvals to the original agent first. Keep your existing application and privately back up your state directory and agent hook settings, including custom configuration directories. Use the same macOS user and installation environment.
+
+| Installed host version | Recommended path |
+| --- | --- |
+| 0.5.43 or earlier | Choose **Settings → Check for updates…** in the old bell to install a transition release from the original repository first. The [0.5.45 transition release](https://github.com/popomars/agentreminder/releases/tag/v0.5.45) remains available. If you reach 0.5.44/0.5.45 or 0.5.46, continue with the corresponding row below. |
+| 0.5.44 / 0.5.45 | Choose **Settings → Check for updates…** and confirm the SmartReminder upgrade. These menus prefer the new repository and can fall back to the old one; 0.5.45 checks that the official Release asset is ready. If offered AgentReminder 0.5.46 instead, follow the next row. |
+| 0.5.46 | The [0.5.46 transition release](https://github.com/popomars/agentreminder/releases/tag/v0.5.46) checks **only** `updates.teneva.ai` for signed updates, with no automatic GitHub fallback. Installation requires a valid signed manifest for a newer version that supports chunk downloads. As of 2026-12-16 the service's signed manifest still lists archive-only 0.6.1 (`supportsChunks=false`), so no installation is offered; GitHub release 0.6.2 does not mean this channel is ready. Wait for a signed upgrade or use the manual in-place upgrade below. |
+| Already on SmartReminder 0.6.x | Do not downgrade or reinstall AgentReminder. Check for updates from the SmartReminder bell and follow the new repository's documentation. |
+
+If GitHub rate limits, missing assets, network problems, or signed-update-service errors prevent an upgrade, retry later; do not bypass verification. See the [legacy integration guide (Chinese)](docs/smartreminder-migration.md) and the [new repository's migration guide (Chinese)](https://github.com/Teneva-ai/smartreminder/blob/main/docs/smartreminder-migration.md) for the update protocols and trust boundaries.
+
+### Manual in-place upgrade (macOS desktop)
+
+If the legacy bell is unavailable or the 0.5.46 signed update is not ready, use SmartReminder's official GitHub installer to upgrade in place rather than changing the legacy update source. This example pins the published [SmartReminder 0.6.2](https://github.com/Teneva-ai/smartreminder/releases/tag/v0.6.2) commit for existing AgentReminder installations. For future versions, use the new repository's official installation guide and matching commit and Release asset.
+
+```bash
+repo=Teneva-ai/smartreminder
+revision=20a14e60d5eda0faa106ad9910dd34e75509f2d1
+curl -q -fsSL --max-redirs 0 "https://raw.githubusercontent.com/$repo/$revision/install.sh" -o smartreminder-install.sh &&
+  bash smartreminder-install.sh --ref "$revision" --skip-hooks --refresh-codex-hooks --no-pair --no-autostart --lang en
+```
+
+Use the original Node.js, Python and signing environment. If you previously used a custom `AGENTREMINDER_HOME`, keep its exact value; leave it unset for the default installation. Select `--lang en` or `--lang zh` to match the original language. The command does not re-enable all hooks, initiate pairing, re-register launch at login, or flash firmware. The installer verifies the GitHub archive against the selected commit's SHA-256, then compiles, signs, and replaces the application. Manual GitHub installation is a separate path from the 0.5.46 signed update service, not an automatic fallback.
+
+### Compatibility and verification limits
+
+- **Application and settings:** the migration replaces the same app identity (Bundle ID `io.github.popomars.agentreminder.menu`); the default path remains `~/Applications/AgentReminder.app` and the executable remains `AgentReminder`. It keeps `~/.agentreminder` or your existing custom state directory, `config.json` (including unknown fields, manually saved sleep preferences and custom agent directories), and existing CLI paths. Existing launch-at-login preferences, pairing IDs and keys, Bluetooth and Wi-Fi settings are retained. SmartReminder is the display name; no new app or directory move is needed. The installer verifies and reuses a previously selected stable signing identity; ad hoc builds or identity changes may still require macOS Bluetooth or Location consent.
+- **Devices:** Waveshare 0.3.34 and Passport 0.3.33 are unchanged in these releases. Compatible firmware and existing pairings can be reused; reconnect USB once if necessary. Migration itself requires neither re-flashing nor re-pairing. If older firmware needs an update, confirm it separately in the new guide. The 0.6.2 older Passport upgrade flow is simulation-tested; firmware 0.3.21 has not been verified on that physical version.
+- **Agent hooks:** menu upgrades skip normal hook installation and refresh an existing Codex integration when the installer supports it. They do not enable Codex if no managed hooks exist. If managed hooks exist, refresh may add missing definitions, consolidate duplicates, or update paths/timeouts. Unchanged entries and their trust, and other agents' hooks, should be retained. If a Codex definition changes, review `PermissionRequest` and `Stop` in **Settings → Hooks** or CLI `/hooks` again; never forge trust records. Claude Code, dsh and WorkBuddy integration paths are retained; reopen an agent if its hooks are subsequently changed. Check enabled/trust status under **Local agent integrations**, then test real approvals and completion notifications.
+- **Multi-Mac sync:** the old Tailnet key and peers stay on disk, but SmartReminder 0.6.1 and later use Teneva Hub. Legacy Tailnet settings do not automatically restore cross-Mac notifications or authorization. Local operation needs no account. Cross-Mac sync requires signing in to the same Teneva account on each Mac, without a separate Tailscale installation. Remote approvals are disabled by default; grant access to each trusted destination on the originating Mac. Do not assume old and new hosts interoperate across the network.
+- **Acceptance checks:** verify the displayed version, launch at login, system permissions and device status; send a local test notification, then trigger a harmless real approval and completion notification in a new agent session. Multi-Mac users should separately test cross-host notifications/authorization and device reconnection. Both repositories' migration tests use a temporary HOME, real compilation/signing, simulated downloads, a simulated signed service (legacy repo), and mocked `open`. They cover config/hooks checks, upgrade and failure rollback, not proof of production access, real Launch Services handoff, permissions, Keychain, cross-host sync or physical hardware. Failure rollback covers app and host files, not necessarily changes made by hook refresh. Rollback is not guaranteed on power loss, forced termination, or a crash after the launch request succeeds.
+
+The remaining instructions are for **legacy AgentReminder** users only (the installer and protocol compatibility entry points are retained). SmartReminder users should use the new repository's guide.
+
 ## macOS quick start
+
+> These installation steps are only for users who need to continue using legacy AgentReminder, not for first-time SmartReminder installation.
 
 ### 1. Run the installer
 
@@ -125,12 +170,14 @@ On Waveshare, Bluetooth, USB and Wi-Fi labels turn green when connected and gray
 
 ## Update or uninstall
 
-- **0.5.46 transition**. The bell checks only `updates.teneva.ai` for signed updates. Confirm an upgrade to SmartReminder to keep your settings and pairings in place. Older menus and fresh installs can still use GitHub. See the [migration guide (Chinese)](docs/smartreminder-migration.md).
+- **Migrate to SmartReminder.** Follow the version-specific paths at the top of this README. 0.5.46 can only install an eligible signed update; if one is not ready, wait or upgrade in place manually rather than uninstalling.
 - **Update the Mac app and hooks**. Choose **Settings → Check for updates…** or select the new version in the main menu or rerun the installer. Updates retain pairings, Tailnet settings, and an explicitly saved sleep preference. Add `--skip-hooks --no-pair` when running the installer to update just the app and host components. Upgrades keep unchanged Codex hook entries and preserve their trust. When a definition changes, follow the prompt to review it in **Settings → Hooks** or `/hooks`. Reopen other agents after their hooks change. Add `--no-autostart` to skip registering launch at login.
 - **Update board firmware**. Connect just the target board over USB. When the newer image is already on this Mac, open the flash confirmation from the check results or device menu. Local firmware comparisons also work when the update service is unavailable.
 - **Uninstall**. Run `bash ~/.agentreminder/app/uninstall.sh --lang en` to remove the app, host software, and installer-managed hooks while retaining pairings, logs, and unrelated hooks.
 
 ## Linux, SSH, and command line
+
+These are legacy commands. New users and users who have migrated should follow the SmartReminder installation guide.
 
 On Linux, run the same installer and connect by USB. Use `--no-menu-bar` for a headless macOS installation. For a remote host that only forwards hooks, use `--no-menu-bar --no-pair`. [SSH setup](docs/protocol.md#ssh-远程-agent)
 
@@ -139,6 +186,8 @@ On Linux, run the same installer and connect by USB. Use `--no-menu-bar` for a h
 - From a checkout, run `bash flash.sh` for Waveshare or `bash flash.sh --board folotoy-passport` for Passport. Use `--check` to verify the images or `--port DEVICE` to select a specific serial port.
 
 ## Multiple computers and devices
+
+The Tailnet configuration below applies only to legacy AgentReminder; SmartReminder uses Teneva Hub after migration.
 
 Connect the Macs to the same Tailnet.
 
