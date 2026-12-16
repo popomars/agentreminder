@@ -6,7 +6,7 @@
 
 ## 项目迁移：SmartReminder
 
-AgentReminder 的后续开发已迁至 [Teneva-ai/smartreminder](https://github.com/Teneva-ai/smartreminder)，新名称为 **SmartReminder**。0.6.1 于 2026 年 12 月 15 日发布，0.6.2 于 12 月 16 日发布。本仓库继续保留旧版源码、安装入口和 Release 附件，供已有用户升级及历史版本使用。
+AgentReminder 的后续开发已迁至 [Teneva-ai/smartreminder](https://github.com/Teneva-ai/smartreminder)，新名称为 **SmartReminder**。0.6.1 于 2026 年 12 月 15 日发布，0.6.2 和 0.6.3 于 12 月 16 日发布。本仓库继续保留旧版源码、安装入口和 Release 附件，供已有用户升级及历史版本使用。
 
 - **首次安装（包括 Linux / SSH）**：请直接按照 [SmartReminder 中文安装说明](https://github.com/Teneva-ai/smartreminder/blob/main/README.md) 操作，查看 [最新正式版本](https://github.com/Teneva-ai/smartreminder/releases/latest)。不要使用本文后面的旧版安装命令。
 - **已有 AgentReminder 用户**：优先按下面的版本路径原位升级，不要先卸载、删除配置目录、重新配对或刷写固件。
@@ -19,14 +19,14 @@ AgentReminder 的后续开发已迁至 [Teneva-ai/smartreminder](https://github.
 | --- | --- |
 | 0.5.43 及更早版本 | 从旧铃铛选择「设置 → 检查更新…」，先安装旧仓库提供的过渡版。原 [0.5.45 过渡版](https://github.com/popomars/agentreminder/releases/tag/v0.5.45) 仍保留；若更新到 0.5.44/0.5.45 或 0.5.46，按对应的下一行继续。 |
 | 0.5.44 / 0.5.45 | 选择「设置 → 检查更新…」，确认 SmartReminder 更新。旧菜单优先检查新仓库，必要时回退旧仓库；0.5.45 会核对正式 Release 附件是否就绪。若收到的是 AgentReminder 0.5.46，按下一行继续。 |
-| 0.5.46 | [0.5.46 过渡版](https://github.com/popomars/agentreminder/releases/tag/v0.5.46) **仅**从 `updates.teneva.ai` 检查签名更新，不会自动回退 GitHub。只有签名有效且支持分片下载的新版清单才可安装。截至 2026-12-16，服务签名清单仍是仅归档的 0.6.1（`supportsChunks=false`），不会提供安装；已发布的 GitHub 0.6.2 不代表此渠道已就绪。可等待签名升级，或按下文手动原位升级。 |
-| 已是 SmartReminder 0.6.x | 不要降级或再安装 AgentReminder；在 SmartReminder 铃铛中检查更新，并以新仓库的说明为准。 |
+| 0.5.46 | 在旧铃铛选择「设置 → 检查更新…」，优先通过签名服务升级。[0.5.46 过渡版](https://github.com/popomars/agentreminder/releases/tag/v0.5.46) **仅**从 `updates.teneva.ai` 检查更新，不会自动回退 GitHub。2026-12-16 已核对 [SmartReminder 0.6.3](https://github.com/Teneva-ai/smartreminder/releases/tag/v0.6.3) 的线上清单签名、安装脚本及分块校验；未执行 Mac 真机升级。若菜单未提供更新或服务不可用，可按下文手动原位升级。 |
+| 已是 SmartReminder 0.6.x | 不要降级或再安装 AgentReminder。在 SmartReminder 铃铛中检查更新：0.6.1 / 0.6.2 通过 GitHub 升至 0.6.3；0.6.3 起使用签名服务获取后续更新。 |
 
 如遇 GitHub 限流、附件未就绪、网络或签名服务错误，请稍后重试；不要绕过校验。旧版菜单的更新协议和信任边界见[本仓库迁移对接指南](docs/smartreminder-migration.md)及[新仓库迁移对接指南](https://github.com/Teneva-ai/smartreminder/blob/main/docs/smartreminder-migration.md)。
 
 ### 手动原位升级（有桌面的 Mac）
 
-如果旧铃铛不可用或 0.5.46 的签名更新尚未就绪，可按 SmartReminder 官方 GitHub 安装流程手动升级，而不是更改旧版的更新源。以下以已发布的 [SmartReminder 0.6.2](https://github.com/Teneva-ai/smartreminder/releases/tag/v0.6.2) 对应提交为例，适用于仍在使用 AgentReminder 的用户；未来版本请按新仓库的正式安装说明选择匹配的提交及附件。
+如果旧铃铛不可用或 0.5.46 未提供签名更新，可按 SmartReminder 官方 GitHub 安装流程手动升级，而不是更改旧版的更新源。以下以已发布的 [SmartReminder 0.6.2](https://github.com/Teneva-ai/smartreminder/releases/tag/v0.6.2) 对应提交为备用示例（并非最新版本），适用于仍在使用 AgentReminder 的用户；未来版本请按新仓库的正式安装说明选择匹配的提交及附件。
 
 ```bash
 repo=Teneva-ai/smartreminder
@@ -40,7 +40,7 @@ curl -q -fsSL --max-redirs 0 "https://raw.githubusercontent.com/$repo/$revision/
 ### 哪些内容兼容，哪些需要重新验证
 
 - **应用与配置**：原位覆盖相同应用身份（Bundle ID `io.github.popomars.agentreminder.menu`），默认路径仍为 `~/Applications/AgentReminder.app`、可执行文件仍为 `AgentReminder`。保留 `~/.agentreminder` 或原自定义状态目录、`config.json`（含未知字段、手动休眠设置、Agent 自定义目录等）和既有 CLI 路径；保留登录项选择及原配对 ID、密钥、蓝牙和 Wi-Fi 设置。SmartReminder 是显示名称，无需另建应用或移动目录。已有稳定代码签名身份会被安装器核对并沿用；临时签名/身份变化后 macOS 仍可能要求重新授权蓝牙或定位。
-- **设备**：微雪 0.3.34 与 Passport 0.3.33 在上述正式版本中未变。兼容固件及原配对可继续使用，必要时接一次 USB；迁移本身不需要重刷或重新配对。旧版固件如需升级，应单独按新仓库向导确认；0.6.2 对早期 Passport 的升级流程仅有模拟验证（0.3.21 尚未在该版真机验证）。
+- **设备**：微雪 0.3.34 与 Passport 0.3.33 在 0.6.1 / 0.6.2 中未变。0.6.3 提供独立的固件更新，升级 Mac 服务不会自动刷机。兼容固件及原配对可继续使用，必要时接一次 USB；迁移本身不需要重刷或重新配对。旧版固件如需升级，应单独按新仓库向导确认；0.6.2 对早期 Passport 的升级流程仅有模拟验证（0.3.21 尚未在该版真机验证）。
 - **Agent hooks**：菜单升级跳过常规 hooks 安装，并在安装器支持时刷新已有的 Codex 接入。如果尚无受管理的 Codex hooks，不会主动启用；已有时可能补齐缺失定义、合并重复项或更新路径/超时。未变更的条目及信任、其他 Agent 的 hooks 应保留；定义变化时在 Codex 的「设置 → Hooks」/ CLI `/hooks` 重新审核 `PermissionRequest` 和 `Stop`，不要手工伪造信任。Claude Code、dsh、WorkBuddy 原接入路径保留，若随后更改 hooks，请重开相应 Agent。在「本地 Agent 接入」核对启停和信任状态，再验证真实审批及完成通知。
 - **多电脑联机**：旧 Tailnet 密钥和 peers 保留在磁盘，但 SmartReminder 0.6.1 起采用 Teneva Hub，原有 Tailnet 设置不会自动恢复跨 Mac 通知或授权。单机无需账号；跨电脑同步需在各 Mac 注册/登录同一 Teneva 账户，不再要求安装 Tailscale。远程审批默认关闭，需在发起审批的 Mac 为可信目标逐方向授权；不要把旧版与新版主机间联机互通视为已验证。
 - **验收**：升级后核对菜单显示的版本、登录项、系统权限、设备状态；发送本机测试通知、再在新 Agent 会话触发无害的真实审批和完成通知；多机用户另测跨机通知/授权及设备重连。两仓库的迁移测试使用临时 HOME、真实编译签名及模拟下载、签名服务（旧仓库）和 `open`，覆盖配置/hooks 校验、升级与失败回滚，但不等于生产环境、真实 Launch Services 交接、权限、Keychain、跨机或真机已验证。安装失败的回滚以应用和主机文件为限，不保证撤销 hooks 刷新；掉电、强杀或启动请求成功后崩溃不保证自动回滚。
